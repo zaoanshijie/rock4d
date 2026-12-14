@@ -262,6 +262,28 @@ jobs:
             fi
           fi
 
+          # 6) rsdk@d754df8f ("feat: enable radxa-oobe") replaced
+          #    rsetup-config-first-boot with radxa-oobe. radxa-oobe depends on
+          #    calamares-settings-radxa, which is not installable from the apt
+          #    sources used by this build, so mmdebstrap aborts with exit 25.
+          #    Restore the legacy first-boot package until upstream fixes the
+          #    dependency; the SSH hook patched in step 3 still applies to it.
+          CORE_LIB='src/share/rsdk/build/mod/packages/categories/core.libjsonnet'
+          if [[ -f "$CORE_LIB" ]] && grep -q '"radxa-oobe"' "$CORE_LIB"; then
+            python3 - "$CORE_LIB" <<'PYEOF'
+          import re, sys
+          p = sys.argv[1]
+          s = open(p).read()
+          s = re.sub(r'^[ \t]*# use "rsetup-config-first-boot".*\n', '', s, flags=re.M)
+          s = s.replace('"radxa-oobe"', '"rsetup-config-first-boot"')
+          open(p, 'w').write(s)
+          PYEOF
+            grep -q '"rsetup-config-first-boot"' "$CORE_LIB"
+            echo "patched: restored rsetup-config-first-boot in $CORE_LIB"
+          else
+            echo "skip: $CORE_LIB absent or already uses rsetup-config-first-boot"
+          fi
+
           # Sanity: patched scripts must still parse.
           bash -n src/libexec/rsdk/rsdk-build
           bash -n src/libexec/rsdk/rsdk-setup
